@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>極簡現代大富翁 Monopoly Classic</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #f0f2f5;
+    }
+    /* 棋盤格子定位輔助 */
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(11, minmax(0, 1fr));
+      grid-template-rows: repeat(11, minmax(0, 1fr));
+    }
+    /* 限制棋盤為正方形 */
+    .board-container {
+      aspect-ratio: 1 / 1;
+      max-width: 760px;
+      width: 100%;
+    }
+    /* 轉動骰子動畫 */
+    @keyframes roll {
+      0% { transform: rotate(0deg); }
+      20% { transform: rotate(720deg) scale(1.2); }
+      40% { transform: rotate(1440deg) scale(0.9); }
+      60% { transform: rotate(2160deg) scale(1.1); }
+      80% { transform: rotate(2880deg) scale(1.0); }
+      100% { transform: rotate(3600deg); }
+    }
+    .rolling {
+      animation: roll 0.8s ease-out-in;
+    }
+    /* 閃爍效果 */
+    .blink {
+      animation: blinker 1s linear infinite;
+    }
+    @keyframes blinker {
+      50% { opacity: 0.3; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex flex-col justify-between text-slate-800">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-white border-b border-slate-200 px-6 py-4 shadow-sm">
+    <div class="max-w-7xl mx-auto flex justify-between items-center">
+      <div class="flex items-center space-x-3">
+        <div class="bg-red-500 text-white p-2.5 rounded-lg shadow-md shadow-red-200">
+          <i class="fa-solid fa-dice-five text-2xl"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-black tracking-wider text-slate-900">MONOPOLY</h1>
+          <p class="text-xs text-slate-500 font-medium">極簡現代大富翁</p>
+        </div>
+      </div>
+      <div class="flex items-center space-x-4">
+        <button id="btn-restart" class="px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 rounded-lg transition border border-red-200">
+          <i class="fa-solid fa-arrow-rotate-left mr-1"></i> 重新開始
+        </button>
+        <button id="btn-rules" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 rounded-lg transition border border-slate-200">
+          <i class="fa-solid fa-circle-question mr-1"></i> 遊戲規則
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 遊戲設定 / 準備畫面 (Modal Style Container) -->
+  <div id="setup-screen" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-8 transform transition-all scale-100">
+      <div class="text-center mb-6">
+        <span class="bg-red-100 text-red-600 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-widest">Setup Players</span>
+        <h2 class="text-3xl font-black mt-2 text-slate-900">建立新遊戲</h2>
+        <p class="text-slate-500 text-sm mt-1">請選擇玩家人數並設定名稱</p>
+      </div>
+
+      <div class="space-y-4">
+        <!-- 人數選擇 -->
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-2">玩家人數</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="selectPlayerCount(2)" id="pc-2" class="py-3 text-center border-2 rounded-xl font-bold transition-all border-red-500 bg-red-50 text-red-700">2 人</button>
+            <button type="button" onclick="selectPlayerCount(3)" id="pc-3" class="py-3 text-center border-2 rounded-xl font-bold transition-all border-slate-200 hover:border-slate-300">3 人</button>
+            <button type="button" onclick="selectPlayerCount(4)" id="pc-4" class="py-3 text-center border-2 rounded-xl font-bold transition-all border-slate-200 hover:border-slate-300">4 人</button>
+          </div>
+        </div>
+
+        <!-- 玩家名稱輸入 -->
+        <div id="player-inputs" class="space-y-3 pt-2">
+          <!-- 動態生成 -->
+        </div>
+      </div>
+
+      <div class="mt-8">
+        <button id="btn-start-game" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-4 rounded-xl shadow-lg shadow-red-200 transition-all text-lg flex justify-center items-center gap-2">
+          開始遊戲 <i class="fa-solid fa-play"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 遊戲主體區 -->
+  <main class="max-w-7xl mx-auto w-full px-4 py-6 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    
+    <!-- 左側：遊戲棋盤 (佔 7 格) -->
+    <div class="lg:col-span-7 flex justify-center items-center">
+      <div class="board-container bg-emerald-50 border-4 border-slate-800 rounded-2xl shadow-xl overflow-hidden relative">
+        <div class="board-grid w-full h-full p-0.5 relative" id="board">
+          <!-- 格子將由 JavaScript 動態生成並填充 -->
+          
+          <!-- 棋盤中心區域 (內置控制面板、資訊顯示) -->
+          <div class="absolute inset-[9.09%] bg-emerald-100/90 border border-emerald-200/50 rounded-lg flex flex-col justify-between p-6 z-10 overflow-hidden">
+            <!-- 頂部資訊：當前玩家狀態與提示 -->
+            <div class="flex justify-between items-start w-full">
+              <div class="bg-white/80 backdrop-blur-sm px-4 py-2.5 rounded-xl border border-slate-200/80 shadow-sm">
+                <span class="text-xs text-slate-500 font-bold block uppercase tracking-wider">目前回合</span>
+                <span id="current-player-display" class="text-lg font-black text-slate-800 flex items-center gap-2">
+                  <span class="w-3.5 h-3.5 rounded-full bg-red-500 inline-block"></span> 玩家載入中...
+                </span>
+              </div>
+              <div class="text-right">
+                <span class="text-xs font-semibold bg-emerald-200 text-emerald-800 px-3 py-1 rounded-full shadow-sm" id="game-status-pill">準備中</span>
+              </div>
+            </div>
+
+            <!-- 中部：主要控制台與骰子 -->
+            <div class="flex flex-col items-center justify-center my-auto py-4">
+              <!-- 雙骰子 -->
+              <div class="flex space-x-4 mb-5">
+                <div id="dice-1" class="w-16 h-16 bg-white border-2 border-slate-300 rounded-2xl shadow-md flex items-center justify-center text-3xl font-black text-slate-800 transition-all transform">
+                  <i class="fa-solid fa-dice-one"></i>
+                </div>
+                <div id="dice-2" class="w-16 h-16 bg-white border-2 border-slate-300 rounded-2xl shadow-md flex items-center justify-center text-3xl font-black text-slate-800 transition-all transform">
+                  <i class="fa-solid fa-dice-one"></i>
+                </div>
+              </div>
+
+              <!-- 操作按鈕 -->
+              <div class="flex flex-col space-y-2 w-64">
+                <button id="btn-roll" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold py-3 px-6 rounded-xl shadow-lg shadow-indigo-200 transition-all text-base flex justify-center items-center gap-2">
+                  <i class="fa-solid fa-dice"></i> 擲骰子
+                </button>
+                <button id="btn-buy" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-6 rounded-xl shadow-lg shadow-amber-200 transition-all text-base hidden flex justify-center items-center gap-2">
+                  <i class="fa-solid fa-house"></i> 購買此地 ($<span id="buy-price-val">0</span>)
+                </button>
+                <button id="btn-upgrade" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 px-6 rounded-xl shadow-lg shadow-emerald-200 transition-all text-base hidden flex justify-center items-center gap-2">
+                  <i class="fa-solid fa-hotel"></i> 增建房屋 ($<span id="upgrade-price-val">0</span>)
+                </button>
+                <button id="btn-end-turn" class="w-full bg-slate-700 hover:bg-slate-800 text-white font-bold py-3 px-6 rounded-xl shadow-md transition-all text-base hidden flex justify-center items-center gap-2">
+                  結束回合 <i class="fa-solid fa-forward"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- 底部：即時滾動日誌 -->
+            <div class="bg-slate-900 text-slate-300 rounded-xl p-3 h-28 text-xs font-mono overflow-y-auto border border-slate-800 shadow-inner w-full" id="game-log">
+              <div class="text-emerald-400 font-semibold">[系統] 遊戲準備開始，請在設定框中完成設定。</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側：玩家狀態、地產與事件卡 (佔 5 格) -->
+    <div class="lg:col-span-5 space-y-6">
+      
+      <!-- 玩家資產狀態列表 -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2 border-b pb-3 border-slate-100">
+          <i class="fa-solid fa-users text-indigo-500"></i> 玩家資產表
+        </h3>
+        <div class="space-y-3" id="players-list-panel">
+          <!-- 玩家卡片動態載入 -->
+        </div>
+      </div>
+
+      <!-- 目前踩中格子詳情卡片 -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5" id="tile-info-card">
+        <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2 border-b pb-3 border-slate-100">
+          <i class="fa-solid fa-map-pin text-rose-500"></i> 當前停留位置
+        </h3>
+        <div class="flex items-center space-x-4">
+          <div id="tile-color-bar" class="w-6 h-20 rounded-lg bg-slate-300"></div>
+          <div class="flex-1">
+            <h4 id="tile-name" class="text-xl font-bold text-slate-900">起點 (GO)</h4>
+            <p id="tile-desc" class="text-sm text-slate-500 mt-1">每次經過可以獲得 $2000 的補給金。</p>
+            <div id="tile-owner-info" class="mt-2 text-xs font-semibold text-slate-700 bg-slate-50 px-2.5 py-1.5 rounded-lg inline-block border border-slate-100">
+              無所有人
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- 底部版權資訊 -->
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-400 font-medium">
+    &copy; 2026 Monopoly Classic. 僅供學習與娛樂用途。
+  </footer>
+
+  <!-- 彈出視窗：機會/命運卡片展示 -->
+  <div id="card-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center transform transition-all border-t-8 border-indigo-500" id="card-modal-border">
+      <div class="w-16 h-16 mx-auto rounded-full flex items-center justify-center text-3xl mb-4" id="card-icon-container">
+        <!-- 圖標 -->
+      </div>
+      <h3 class="text-2xl font-black text-slate-900 mb-2" id="card-type-title">機會卡</h3>
+      <p class="text-slate-600 font-medium text-base px-2 py-4 border-y border-dashed border-slate-200 my-4" id="card-content">
+        卡片內容載入中...
+      </p>
+      <button id="btn-close-card" class="bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 px-6 rounded-xl text-sm transition">
+        收下卡片
+      </button>
+    </div>
+  </div>
+
+  <!-- 彈出視窗：遊戲規則 -->
+  <div id="rules-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 text-left transform transition-all max-h-[80vh] overflow-y-auto">
+      <h3 class="text-2xl font-black text-slate-900 mb-4 border-b pb-3 flex items-center gap-2">
+        <i class="fa-solid fa-circle-question text-red-500"></i> 遊戲規則與介紹
+      </h3>
+      <div class="space-y-4 text-slate-600 text-sm leading-relaxed">
+        <p>歡迎遊玩<strong>極簡現代大富翁</strong>！本遊戲遵循傳統大富翁核心規則，並簡化操作流程：</p>
+        <ul class="list-decimal pl-5 space-y-2">
+          <li><strong>基本設定：</strong>每位玩家初始資金為 <strong>$15,000</strong>。</li>
+          <li><strong>擲骰子：</strong>輪到你的回合時，按下「擲骰子」按鈕。若兩顆骰子點數相同（雙數），可獲得再次擲骰子的機會（連續三次雙數將被直接關進監獄）。</li>
+          <li><strong>購買與增建：</strong>當停留在無人擁有的地產上，可選擇支付對應金額購買。再次停留於自己擁有的地產，可支付建築成本進行增建（最多 4 間房，第 5 次升級為旅館），增建將大幅提升對手踩到時的過路費。</li>
+          <li><strong>過路費：</strong>停留在他人地產時，須支付對應過路費。若資產不足以支付，則會面臨破產。</li>
+          <li><strong>機會與命運：</strong>停留於機會或命運格，會隨機抽取卡片，獲得獎勵、罰款或特殊位移效果。</li>
+          <li><strong>入獄規則：</strong>停留在「入獄」格、抽到入獄卡或連續三次擲出雙數將被送入監獄。入獄後須支付 $500 罰金或擲出雙數才可出獄，最多禁閉三回合。</li>
+          <li><strong>破產與勝利：</strong>當玩家現金歸零且無地產可抵押時即破產，當場上僅剩下一名未破產玩家時，該玩家獲得最終勝利！</li>
+        </ul>
+      </div>
+      <div class="mt-6 text-right">
+        <button id="btn-close-rules" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-5 rounded-xl text-sm transition">
+          我知道了
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 遊戲音效與邏輯腳本 -->
+  <script>
+    // --- 簡易 Web Audio API 音效產生器 ---
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new AudioContext();
+      }
+    }
+
+    function playSound(type) {
+      if (!audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+
+        if (type === 'dice') {
+          // 骰子滾動雜音音效
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(150, now);
+          osc.frequency.exponentialRampToValueAtTime(600, now + 0.15);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        } else if (type === 'buy') {
+          // 購買收銀機音效
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now); // C5
+          osc.frequency.setValueAtTime(659.25, now + 0.1); // E5
+          osc.frequency.setValueAtTime(783.99, now + 0.2); // G5
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+          osc.start(now);
+          osc.stop(now + 0.4);
+        } else if (type === 'pay') {
+          // 支付扣款音效 (下降音調)
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(300, now);
+          osc.frequency.exponentialRampToValueAtTime(100, now + 0.3);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        } else if (type === 'jail') {
+          // 入獄警報音效
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.linearRampToValueAtTime(440, now + 0.2);
+          osc.frequency.linearRampToValueAtTime(220, now + 0.4);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+          osc.start(now);
+          osc.stop(now + 0.4);
+        } else if (type === 'win') {
+          // 勝利凱旋樂
+          osc.type = 'triangle';
+          const notes = [523, 659, 783, 1046];
+          notes.forEach((freq, idx) => {
+            const oscN = audioCtx.createOscillator();
+            const gainN = audioCtx.createGain();
+            oscN.connect(gainN);
+            gainN.connect(audioCtx.destination);
+            oscN.frequency.setValueAtTime(freq, now + idx * 0.15);
+            gainN.gain.setValueAtTime(0.2, now + idx * 0.15);
+            gainN.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.15 + 0.3);
+            oscN.start(now + idx * 0.15);
+            oscN.stop(now + idx * 0.15 + 0.3);
+          });
+        }
+      } catch (e) {
+        console.log("音效撥放失敗，需要使用者與頁面互動: ", e);
+      }
+    }
+
+    // --- 遊戲地圖資料定義 (共 40 格) ---
+    // 地理位置規劃 (11x11 Grid): 
+    // 底邊 (右到左): 0 (右下角 GO) -> 1~9 -> 10 (左下角 監獄)
+    // 左邊 (下到上): 11~19 -> 20 (左上角 免費停車)
+    // 頂邊 (左到右): 21~29 -> 30 (右上角 晉級入獄)
+    // 右邊 (上到下): 31~39 
+    const mapTiles = [
+      // 底部列 (0-10)
+      { id: 0, name: "起點 GO", type: "go", price: 0, color: "bg-slate-200", grid: "grid-start: 11 / 11" },
+      { id: 1, name: "建國路", type: "property", group: "brown", price: 600, rent: [20, 100, 300, 900, 1600, 2500], housePrice: 500, color: "bg-amber-800" },
+      { id: 2, name: "命運", type: "chance", color: "bg-sky-100" },
+      { id: 3, name: "中山路", type: "property", group: "brown", price: 600, rent: [40, 200, 600, 1800, 3200, 4500], housePrice: 500, color: "bg-amber-800" },
+      { id: 4, name: "所得稅", type: "tax", price: 2000, color: "bg-slate-100" },
+      { id: 5, name: "西部鐵路", type: "railroad", price: 2000, rent: [250, 500, 1000, 2000], color: "bg-slate-300" },
+      { id: 6, name: "和平路", type: "property", group: "lightblue", price: 1000, rent: [60, 300, 900, 2700, 4000, 5500], housePrice: 500, color: "bg-sky-300" },
+      { id: 7, name: "機會", type: "chance", color: "bg-indigo-100" },
+      { id: 8, name: "信義路", type: "property", group: "lightblue", price: 1000, rent: [60, 300, 900, 2700, 4000, 5500], housePrice: 500, color: "bg-sky-300" },
+      { id: 9, name: "仁愛路", type: "property", group: "lightblue", price: 1200, rent: [80, 400, 1000, 3000, 4500, 6000], housePrice: 500, color: "bg-sky-300" },
+      { id: 10, name: "唯妙監獄", type: "jail", color: "bg-slate-400" },
+
+      // 左側列 (11-20)
+      { id: 11, name: "新生南路", type: "property", group: "pink", price: 1400, rent: [100, 500, 1500, 4500, 6250, 7500], housePrice: 1000, color: "bg-pink-400" },
+      { id: 12, name: "電力公司", type: "utility", price: 1500, color: "bg-yellow-200" },
+      { id: 13, name: "復興南路", type: "property", group: "pink", price: 1400, rent: [100, 500, 1500, 4500, 6250, 7500], housePrice: 1000, color: "bg-pink-400" },
+      { id: 14, name: "敦化南路", type: "property", group: "pink", price: 1600, rent: [120, 600, 1800, 5000, 7000, 9000], housePrice: 1000, color: "bg-pink-400" },
+      { id: 15, name: "東部鐵路", type: "railroad", price: 2000, rent: [250, 500, 1000, 2000], color: "bg-slate-300" },
+      { id: 16, name: "中正路", type: "property", group: "orange", price: 1800, rent: [140, 700, 2000, 5500, 7500, 9500], housePrice: 1000, color: "bg-orange-400" },
+      { id: 17, name: "命運", type: "chance", color: "bg-sky-100" },
+      { id: 18, name: "民生東路", type: "property", group: "orange", price: 1800, rent: [140, 700, 2000, 5500, 7500, 9500], housePrice: 1000, color: "bg-orange-400" },
+      { id: 19, name: "南京東路", type: "property", group: "orange", price: 2000, rent: [160, 800, 2200, 6000, 8000, 10000], housePrice: 1000, color: "bg-orange-400" },
+      { id: 20, name: "免費停車場", type: "parking", color: "bg-emerald-300" },
+
+      // 頂部列 (21-30)
+      { id: 21, name: "中華路", type: "property", group: "red", price: 2200, rent: [180, 900, 2500, 7000, 8750, 10500], housePrice: 1500, color: "bg-red-500" },
+      { id: 22, name: "機會", type: "chance", color: "bg-indigo-100" },
+      { id: 23, name: "重慶南路", type: "property", group: "red", price: 2200, rent: [180, 900, 2500, 7000, 8750, 10500], housePrice: 1500, color: "bg-red-500" },
+      { id: 24, name: "成都路", type: "property", group: "red", price: 2400, rent: [200, 1000, 3000, 7500, 9250, 11000], housePrice: 1500, color: "bg-red-500" },
+      { id: 25, name: "南部鐵路", type: "railroad", price: 2000, rent: [250, 500, 1000, 2000], color: "bg-slate-300" },
+      { id: 26, name: "林森北路", type: "property", group: "yellow", price: 2600, rent: [220, 1100, 3300, 8000, 9750, 11500], housePrice: 1500, color: "bg-yellow-400" },
+      { id: 27, name: "自來水廠", type: "utility", price: 1500, color: "bg-yellow-200" },
+      { id: 28, name: "忠孝東路", type: "property", group: "yellow", price: 2600, rent: [220, 1100, 3300, 8000, 9750, 11500], housePrice: 1500, color: "bg-yellow-400" },
+      { id: 29, name: "八德路", type: "property", group: "yellow", price: 2800, rent: [240, 1200, 3600, 8500, 10250, 12000], housePrice: 1500, color: "bg-yellow-400" },
+      { id: 30, name: "送往監獄", type: "go-to-jail", color: "bg-red-800" },
+
+      // 右側列 (31-39)
+      { id: 31, name: "羅斯福路", type: "property", group: "green", price: 3000, rent: [260, 1300, 3900, 9000, 11000, 12750], housePrice: 2000, color: "bg-emerald-600" },
+      { id: 32, name: "愛國東路", type: "property", group: "green", price: 3000, rent: [260, 1300, 3900, 9000, 11000, 12750], housePrice: 2000, color: "bg-emerald-600" },
+      { id: 33, name: "命運", type: "chance", color: "bg-sky-100" },
+      { id: 34, name: "凱達格蘭", type: "property", group: "green", price: 3200, rent: [280, 1500, 4500, 10000, 12000, 14000], housePrice: 2000, color: "bg-emerald-600" },
+      { id: 35, name: "北部鐵路", type: "railroad", price: 2000, rent: [250, 500, 1000, 2000], color: "bg-slate-300" },
+      { id: 36, name: "機會", type: "chance", color: "bg-indigo-100" },
+      { id: 37, name: "帝寶豪宅", type: "property", group: "darkblue", price: 3500, rent: [350, 1750, 5000, 11000, 13000, 15000], housePrice: 2000, color: "bg-indigo-900" },
+      { id: 38, name: "奢華奢侈稅", type: "tax", price: 1000, color: "bg-slate-100" },
+      { id: 39, name: "陽明山別墅", type: "property", group: "darkblue", price: 4000, rent: [500, 2000, 6000, 13000, 15000, 18500], housePrice: 2000, color: "bg-indigo-900" }
+    ];
+
+    // 機會命運卡池
+    const chanceCards = [
+      { text: "過期發票中獎！獲得 $1,500。", action: "addMoney", amount: 1500, isGood: true },
+      { text: "闖紅燈被開罰單。繳納 $800。", action: "removeMoney", amount: 800, isGood: false },
+      { text: "政府發放振興消費券。獲得 $2,000。", action: "addMoney", amount: 2000, isGood: true },
+      { text: "房屋修繕年度維修費用。繳納 $1,200。", action: "removeMoney", amount: 1200, isGood: false },
+      { text: "股市大漲投資獲利！獲得 $3,000。", action: "addMoney", amount: 3000, isGood: true },
+      { text: "直達起點（可領取經過獎金 $2,000）。", action: "moveTo", target: 0 },
+      { text: "酒後駕駛，立刻被送入監獄！", action: "jail" },
+      { text: "健保費調漲，繳納 $500。", action: "removeMoney", amount: 500, isGood: false },
+      { text: "銀行利息發放。獲得 $1,000。", action: "addMoney", amount: 1000, isGood: true },
+      { text: "旅行時遺失錢包。失去 $600。", action: "removeMoney", amount: 600, isGood: false }
+    ];
+
+    // --- 遊戲狀態管理 ---
+    let players = [];
+    let currentPlayerIndex = 0;
+    let selectedPlayerCount = 2;
+    let diceRolls = [1, 1];
+    let isDiceRolling = false;
+    let consecutiveDoubles = 0; // 連續擲出雙數次數
+    let turnPhase = 'roll'; // 'roll' (待擲骰子), 'action' (進行中/可購買), 'end' (結束回合)
+
+    // 地產狀態變數（儲存擁有者、房屋數量等）
+    // key: tileId, value: { owner: null/playerId, houses: 0 }
+    let propertiesState = {};
+    mapTiles.forEach(t => {
+      if (t.type === 'property' || t.type === 'railroad' || t.type === 'utility') {
+        propertiesState[t.id] = { owner: null, houses: 0 };
+      }
+    });
+
+    const playerColors = [
+      { border: 'border-red-500', bg: 'bg-red-500', bgLight: 'bg-red-50', text: 'text-red-600', code: '#ef4444' },
+      { border: 'border-blue-500', bg: 'bg-blue-500', bgLight: 'bg-blue-50', text: 'text-blue-600', code: '#3b82f6' },
+      { border: 'border-amber-500', bg: 'bg-amber-500', bgLight: 'bg-amber-50', text: 'text-amber-600', code: '#f59e0b' },
+      { border: 'border-purple-500', bg: 'bg-purple-500', bgLight: 'bg-purple-50', text: 'text-purple-600', code: '#a855f7' }
+    ];
+
+    // --- 界面渲染與核心算法 ---
+
+    // 取得格子在 11x11 Grid 中的 Grid Area
+    function getTileGridArea(id) {
+      // 0-10: 底部 (11, 11) -> (11, 1)
+      if (id >= 0 && id <= 10) {
+        return `grid-row: 11; grid-column: ${11 - id};`;
+      }
+      // 11-20: 左側 (10, 1) -> (1, 1)
+      if (id > 10 && id <= 20) {
+        return `grid-row: ${11 - (id - 10)}; grid-column: 1;`;
+      }
+      // 21-30: 頂部 (1, 2) -> (1, 11)
+      if (id > 20 && id <= 30) {
+        return `grid-row: 1; grid-column: ${id - 19};`;
+      }
+      // 31-39: 右側 (2, 11) -> (10, 11)
+      if (id > 30 && id < 40) {
+        return `grid-row: ${id - 29}; grid-column: 11;`;
+      }
+    }
+
+    // 建立棋盤 DOM
+    function renderBoard() {
+      const board = document.getElementById('board');
+      // 清空先前的格子 (保留中心區域)
+      const centerArea = board.querySelector('.absolute');
+      board.innerHTML = '';
+      board.appendChild(centerArea);
+
+      mapTiles.forEach(tile => {
+        const tileEl = document.createElement('div');
+        tileEl.id = `tile-${tile.id}`;
+        tileEl.style = getTileGridArea(tile.id);
+        
+        // 格子基礎樣式
+        tileEl.className = `border border-slate-300 relative flex flex-col justify-between p-1 bg-white hover:bg-emerald-50/50 cursor-pointer transition-colors`;
+        
+        // 加強邊角與地產外觀
+        let headerColorBar = '';
+        if (tile.type === 'property') {
+          headerColorBar = `<div class="h-2.5 w-full rounded-sm ${tile.color}"></div>`;
+        } else if (tile.type === 'chance' || tile.type === 'tax' || tile.type === 'railroad' || tile.type === 'utility' || tile.type === 'go' || tile.type === 'jail' || tile.type === 'parking' || tile.type === 'go-to-jail') {
+          // 特殊格子自定義背景
+          tileEl.classList.add(tile.color);
+        }
+
+        // 房屋標示 DOM
+        let housesDom = '';
+        if (tile.type === 'property') {
+          housesDom = `<div class="absolute top-4 left-1 right-1 flex justify-center space-x-0.5 text-[8px] text-amber-500" id="houses-container-${tile.id}"></div>`;
+        }
+
+        tileEl.innerHTML = `
+          ${headerColorBar}
+          ${housesDom}
+          <div class="flex-1 flex flex-col justify-center items-center text-center py-0.5">
+            <span class="text-[9px] font-black leading-tight tracking-tighter text-slate-700">${tile.name}</span>
+            ${tile.price > 0 ? `<span class="text-[8px] text-slate-500 font-bold mt-0.5">$${tile.price}</span>` : ''}
+          </div>
+          <!-- 棋子容器 -->
+          <div class="flex flex-wrap justify-center gap-0.5 min-h-[14px] w-full" id="token-container-${tile.id}"></div>
+          <!-- 擁有權標示 -->
+          <div class="absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full hidden" id="owner-dot-${tile.id}"></div>
+        `;
+
+        // 綁定點擊檢視格子功能
+        tileEl.addEventListener('click', () => showTileDetails(tile.id));
+        board.appendChild(tileEl);
+      });
+    }
+
+    // 更新棋盤上的玩家棋子
+    function renderPlayerTokens() {
+      // 清除所有格子內的棋子
+      mapTiles.forEach(tile => {
+        const container = document.getElementById(`token-container-${tile.id}`);
+        if (container) container.innerHTML = '';
+      });
+
+      // 放入各玩家棋子
+      players.forEach(player => {
+        if (player.isBankrupt) return;
+        const container = document.getElementById(`token-container-${player.position}`);
+        if (container) {
+          const token = document.createElement('div');
+          token.className = `w-4.5 h-4.5 rounded-full ${player.colorInfo.bg} border-2 border-white shadow-md flex items-center justify-center text-[8px] text-white font-extrabold animate-bounce transform hover:scale-125 transition-transform cursor-pointer`;
+          token.title = player.name;
+          token.innerText = player.name[0];
+          container.appendChild(token);
+        }
+      });
+    }
+
+    // 初始化與選擇玩家設定
+    function selectPlayerCount(count) {
+      selectedPlayerCount = count;
+      for (let i = 2; i <= 4; i++) {
+        const btn = document.getElementById(`pc-${i}`);
+        if (i === count) {
+          btn.className = "py-3 text-center border-2 rounded-xl font-bold transition-all border-red-500 bg-red-50 text-red-700";
+        } else {
+          btn.className = "py-3 text-center border-2 rounded-xl font-bold transition-all border-slate-200 hover:border-slate-300";
+        }
+      }
+      generatePlayerInputs(count);
+    }
+
+    function generatePlayerInputs(count) {
+      const container = document.getElementById('player-inputs');
+      container.innerHTML = '';
+      const defaultNames = ["波比", "阿土伯", "孫小美", "錢夫人"];
+      
+      for (let i = 0; i < count; i++) {
+        const pColor = playerColors[i];
+        container.innerHTML += `
+          <div class="flex items-center space-x-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <span class="w-8 h-8 rounded-full ${pColor.bg} text-white flex items-center justify-center font-bold shadow">${i+1}</span>
+            <div class="flex-1">
+              <input type="text" id="player-name-${i}" value="${defaultNames[i]}" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="輸入玩家名稱" maxLength="6">
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // 初始化/重設玩家資料並開始
+    function startGame() {
+      players = [];
+      for (let i = 0; i < selectedPlayerCount; i++) {
+        const nameInput = document.getElementById(`player-name-${i}`);
+        const name = nameInput ? nameInput.value.trim() : `玩家 ${i + 1}`;
+        players.push({
+          id: i,
+          name: name || `玩家 ${i + 1}`,
+          money: 15000,
+          position: 0,
+          isBankrupt: false,
+          inJail: false,
+          jailTurns: 0,
+          colorInfo: playerColors[i]
+        });
+      }
+
+      // 重設土地與房屋狀態
+      Object.keys(propertiesState).forEach(key => {
+        propertiesState[key] = { owner: null, houses: 0 };
+      });
+
+      currentPlayerIndex = 0;
+      consecutiveDoubles = 0;
+      turnPhase = 'roll';
+
+      // 關閉 Modal
+      document.getElementById('setup-screen').classList.add('hidden');
+      
+      // 初始化棋盤
+      renderBoard();
+      renderPlayerTokens();
+      updatePlayersPanel();
+      updateController();
+      showTileDetails(0);
+
+      // 系統提示
+      const logBox = document.getElementById('game-log');
+      logBox.innerHTML = `<div class="text-emerald-400 font-semibold">[系統] 遊戲開始！初始資金為 $15,000。由 ${players[0].name} 先行。</div>`;
+      playSound('win');
+    }
+
+    // --- 遊戲控制邏輯 ---
+
+    // 擲骰子行為
+    async function rollDice() {
+      if (isDiceRolling || turnPhase !== 'roll') return;
+      initAudio();
+      isDiceRolling = true;
+      playSound('dice');
+
+      const p = players[currentPlayerIndex];
+      const d1El = document.getElementById('dice-1');
+      const d2El = document.getElementById('dice-2');
+
+      // 骰子轉動動畫
+      d1El.classList.add('rolling');
+      d2El.classList.add('rolling');
+
+      // 模擬骰子點數閃爍
+      const rollInterval = setInterval(() => {
+        const temp1 = Math.floor(Math.random() * 6) + 1;
+        const temp2 = Math.floor(Math.random() * 6) + 1;
+        d1El.innerHTML = getDiceIcon(temp1);
+        d2El.innerHTML = getDiceIcon(temp2);
+      }, 80);
+
+      await new Promise(resolve => setTimeout(resolve, 800));
+      clearInterval(rollInterval);
+
+      d1El.classList.remove('rolling');
+      d2El.classList.remove('rolling');
+
+      // 確定隨機點數
+      const r1 = Math.floor(Math.random() * 6) + 1;
+      const r2 = Math.floor(Math.random() * 6) + 1;
+      diceRolls = [r1, r2];
+      d1El.innerHTML = getDiceIcon(r1);
+      d2El.innerHTML = getDiceIcon(r2);
+
+      const totalSteps = r1 + r2;
+      const isDouble = (r1 === r2);
+
+      log(`[骰子] ${p.name} 擲出了點數 ${r1} 與 ${r2} (共 ${totalSteps} 步)${isDouble ? '！是雙數！' : ''}`);
+
+      // 處理監獄特殊限制
+      if (p.inJail) {
+        if (isDouble) {
+          p.inJail = false;
+          p.jailTurns = 0;
+          log(`[監獄] 幸運！${p.name} 擲出雙數，成功出獄！`);
+        } else {
+          p.jailTurns++;
+          if (p.jailTurns >= 3) {
+            p.inJail = false;
+            p.jailTurns = 0;
+            p.money -= 500;
+            log(`[監獄] ${p.name} 已被禁閉 3 回合，強制支付罰金 $500 出獄。`);
+          } else {
+            log(`[監獄] ${p.name} 未擲出雙數，本回合無法移動 (第 ${p.jailTurns} 回合)。`);
+            isDiceRolling = false;
+            turnPhase = 'end';
+            updateController();
+            updatePlayersPanel();
+            return;
+          }
+        }
+      } else {
+        // 非監獄中，判斷連續雙數
+        if (isDouble) {
+          consecutiveDoubles++;
+          if (consecutiveDoubles >= 3) {
+            log(`[監獄] 慘了！${p.name} 連續擲出 3 次雙數，被依超速現行犯逮捕送入監獄！`);
+            p.inJail = true;
+            p.jailTurns = 0;
+            p.position = 10; // 監獄格
+            renderPlayerTokens();
+            playSound('jail');
+            consecutiveDoubles = 0;
+            isDiceRolling = false;
+            turnPhase = 'end';
+            updateController();
+            updatePlayersPanel();
+            return;
+          }
+        } else {
+          consecutiveDoubles = 0;
+        }
+      }
+
+      // 移動玩家棋子 (一步步前進效果)
+      await movePlayerStepByStep(p, totalSteps);
+
+      // 移動完畢，判定停留格子的事件
+      handleTileLanding(p);
+      
+      isDiceRolling = false;
+    }
+
+    // 取得骰子對應圖標
+    function getDiceIcon(val) {
+      const icons = [
+        '<i class="fa-solid fa-dice-one text-indigo-600"></i>',
+        '<i class="fa-solid fa-dice-two text-indigo-600"></i>',
+        '<i class="fa-solid fa-dice-three text-indigo-600"></i>',
+        '<i class="fa-solid fa-dice-four text-indigo-600"></i>',
+        '<i class="fa-solid fa-dice-five text-indigo-600"></i>',
+        '<i class="fa-solid fa-dice-six text-indigo-600"></i>'
+      ];
+      return icons[val - 1];
+    }
+
+    // 棋子緩步移動動畫
+    async function movePlayerStepByStep(player, steps) {
+      for (let i = 0; i < steps; i++) {
+        player.position = (player.position + 1) % 40;
+        
+        // 如果經過起點 (但不是剛好停在起點，剛好停在起點會由 landing 處理)
+        if (player.position === 0 && i !== steps - 1) {
+          player.money += 2000;
+          log(`[起點] ${player.name} 經過起點，獲得補給獎金 $2000！`);
+          playSound('buy');
+        }
+
+        renderPlayerTokens();
+        await new Promise(resolve => setTimeout(resolve, 150));
+      }
+    }
+
+    // 處理停留格子事件
+    function handleTileLanding(player) {
+      const tile = mapTiles[player.position];
+      showTileDetails(tile.id);
+
+      log(`[停留] ${player.name} 停留在【${tile.name}】`);
+
+      // 1. 起點 GO
+      if (tile.type === 'go') {
+        player.money += 2000;
+        log(`[起點] 剛好停在起點！獲得加倍補給獎金 $2000！`);
+        playSound('buy');
+        turnPhase = 'end';
+      }
+      // 2. 稅務格
+      else if (tile.type === 'tax') {
+        player.money -= tile.price;
+        log(`[稅收] 繳納【${tile.name}】$${tile.price}。`);
+        playSound('pay');
+        checkBankruptcy(player);
+        turnPhase = 'end';
+      }
+      // 3. 一般地產、鐵路或公共事業
+      else if (tile.type === 'property' || tile.type === 'railroad' || tile.type === 'utility') {
+        const state = propertiesState[tile.id];
+        
+        if (state.owner === null) {
+          // 無人擁有，可選擇購買
+          turnPhase = 'action'; // 開啟操作模式
+        } else if (state.owner === player.id) {
+          // 自己的地產，可選擇增建 (只限定 property，鐵路與公共事業不能蓋房)
+          if (tile.type === 'property') {
+            turnPhase = 'action';
+          } else {
+            turnPhase = 'end';
+          }
+        } else {
+          // 他人的地產，需付過路費
+          const owner = players[state.owner];
+          if (!owner.isBankrupt) {
+            let rent = calculateRent(tile, state);
+            player.money -= rent;
+            owner.money += rent;
+            log(`[過路費] 支付給 ${owner.name} 過路費 $${rent} (地產：${tile.name})。`);
+            playSound('pay');
+            checkBankruptcy(player);
+          }
+          turnPhase = 'end';
+        }
+      }
+      // 4. 機會 / 命運卡片
+      else if (tile.type === 'chance') {
+        drawCard(tile.name);
+      }
+      // 5. 送往監獄格
+      else if (tile.type === 'go-to-jail') {
+        player.inJail = true;
+        player.jailTurns = 0;
+        player.position = 10; // 移動至唯妙監獄
+        renderPlayerTokens();
+        log(`[監獄] 當場被警察逮捕！移送至【唯妙監獄】禁閉。`);
+        playSound('jail');
+        consecutiveDoubles = 0;
+        turnPhase = 'end';
+      }
+      // 6. 其他無事件格子 (免費停車、純拜訪監獄)
+      else {
+        turnPhase = 'end';
+      }
+
+      updateController();
+      updatePlayersPanel();
+    }
+
+    // 計算過路費
+    function calculateRent(tile, state) {
+      if (tile.type === 'property') {
+        // state.houses 範圍 0~5 (5 代表旅館)
+        return tile.rent[state.houses];
+      } else if (tile.type === 'railroad') {
+        // 鐵路過路費依照擁有的鐵路數量倍增
+        const railroadIds = [5, 15, 25, 35];
+        let ownedCount = 0;
+        railroadIds.forEach(id => {
+          if (propertiesState[id].owner === state.owner) ownedCount++;
+        });
+        return tile.rent[Math.max(0, ownedCount - 1)];
+      } else if (tile.type === 'utility') {
+        // 公共事業：1 間 $500，2 間 $1500
+        const utilityIds = [12, 27];
+        let ownedCount = 0;
+        utilityIds.forEach(id => {
+          if (propertiesState[id].owner === state.owner) ownedCount++;
+        });
+        return ownedCount === 2 ? 1500 : 500;
+      }
+      return 0;
+    }
+
+    // 買地
+    function buyProperty() {
+      const p = players[currentPlayerIndex];
+      const tile = mapTiles[p.position];
+      const state = propertiesState[tile.id];
+
+      if (state.owner !== null) return;
+
+      if (p.money >= tile.price) {
+        p.money -= tile.price;
+        state.owner = p.id;
+        state.houses = 0;
+        
+        log(`[購買] ${p.name} 成功購買【${tile.name}】！支出 $${tile.price}。`);
+        playSound('buy');
+
+        // 更新棋盤擁有者標示
+        const dot = document.getElementById(`owner-dot-${tile.id}`);
+        if (dot) {
+          dot.style.backgroundColor = p.colorInfo.code;
+          dot.classList.remove('hidden');
+        }
+
+        turnPhase = 'end';
+        updateController();
+        updatePlayersPanel();
+        showTileDetails(tile.id);
+      } else {
+        log(`[警告] ${p.name} 的現金餘額不足以購買【${tile.name}】！`);
+      }
+    }
+
+    // 增建房地產 (蓋房子)
+    function upgradeProperty() {
+      const p = players[currentPlayerIndex];
+      const tile = mapTiles[p.position];
+      const state = propertiesState[tile.id];
+
+      if (state.owner !== p.id || tile.type !== 'property') return;
+
+      if (state.houses >= 5) {
+        log(`[增建] 該地段已興建至頂級旅館，無法再行增建！`);
+        return;
+      }
+
+      if (p.money >= tile.housePrice) {
+        p.money -= tile.housePrice;
+        state.houses++;
+
+        let buildText = state.houses === 5 ? "頂級大旅館" : `第 ${state.houses} 間小屋`;
+        log(`[增建] ${p.name} 於【${tile.name}】增建了 ${buildText}！支出 $${tile.housePrice}。`);
+        playSound('buy');
+
+        // 繪製房屋圖案
+        renderHouses(tile.id, state.houses);
+
+        turnPhase = 'end';
+        updateController();
+        updatePlayersPanel();
+        showTileDetails(tile.id);
+      } else {
+        log(`[警告] 餘額不足，無法支付增建款項 $${tile.housePrice}。`);
+      }
+    }
+
+    // 繪製房屋視覺圖示
+    function renderHouses(tileId, count) {
+      const hContainer = document.getElementById(`houses-container-${tileId}`);
+      if (!hContainer) return;
+
+      hContainer.innerHTML = '';
+      if (count === 5) {
+        // 旅館圖案
+        hContainer.innerHTML = `<i class="fa-solid fa-hotel text-rose-600 text-[10px] scale-110"></i>`;
+      } else {
+        for (let i = 0; i < count; i++) {
+          hContainer.innerHTML += `<i class="fa-solid fa-house"></i>`;
+        }
+      }
+    }
+
+    // 抽機會/命運卡
+    function drawCard(typeTitle) {
+      const card = chanceCards[Math.floor(Math.random() * chanceCards.length)];
+      const p = players[currentPlayerIndex];
+
+      // 設定 Modal 資訊
+      document.getElementById('card-type-title').innerText = typeTitle;
+      document.getElementById('card-content').innerText = card.text;
+      
+      const modal = document.getElementById('card-modal');
+      const border = document.getElementById('card-modal-border');
+      const iconContainer = document.getElementById('card-icon-container');
+
+      // 機會或命運的配色差異
+      if (typeTitle.includes("機會")) {
+        border.className = "bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center transform transition-all border-t-8 border-indigo-500";
+        iconContainer.className = "w-16 h-16 mx-auto rounded-full flex items-center justify-center text-3xl mb-4 bg-indigo-50 text-indigo-500";
+        iconContainer.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i>`;
+      } else {
+        border.className = "bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center transform transition-all border-t-8 border-sky-500";
+        iconContainer.className = "w-16 h-16 mx-auto rounded-full flex items-center justify-center text-3xl mb-4 bg-sky-50 text-sky-500";
+        iconContainer.innerHTML = `<i class="fa-solid fa-question"></i>`;
+      }
+
+      modal.classList.remove('hidden');
+
+      // 綁定關閉卡片按鈕事件，並在此時觸發執行效果
+      document.getElementById('btn-close-card').onclick = () => {
+        modal.classList.add('hidden');
+        executeCardAction(p, card);
+      };
+    }
+
+    // 執行卡片效果
+    function executeCardAction(player, card) {
+      if (card.action === 'addMoney') {
+        player.money += card.amount;
+        log(`[事件] ${player.name} 獲得 $${card.amount}。`);
+        playSound('buy');
+      } else if (card.action === 'removeMoney') {
+        player.money -= card.amount;
+        log(`[事件] ${player.name} 失去 $${card.amount}。`);
+        playSound('pay');
+        checkBankruptcy(player);
+      } else if (card.action === 'moveTo') {
+        log(`[事件] ${player.name} 被傳送至目標。`);
+        player.position = card.target;
+        renderPlayerTokens();
+        handleTileLanding(player);
+        return; // handleTileLanding 會自行接管後續的階段與面板更新
+      } else if (card.action === 'jail') {
+        player.inJail = true;
+        player.jailTurns = 0;
+        player.position = 10;
+        renderPlayerTokens();
+        log(`[事件] 鋃鐺入獄！${player.name} 移往【唯妙監獄】。`);
+        playSound('jail');
+        consecutiveDoubles = 0;
+      }
+
+      turnPhase = 'end';
+      updateController();
+      updatePlayersPanel();
+    }
+
+    // 破產檢測
+    function checkBankruptcy(player) {
+      if (player.money < 0) {
+        player.isBankrupt = true;
+        player.money = 0;
+        log(`[破產] 📢 糟糕！${player.name} 現金歸零，正式宣告破產！`);
+        playSound('pay');
+
+        // 收回該玩家擁有的所有土地地產
+        Object.keys(propertiesState).forEach(key => {
+          if (propertiesState[key].owner === player.id) {
+            propertiesState[key].owner = null;
+            propertiesState[key].houses = 0;
+            // 清理地標
+            const dot = document.getElementById(`owner-dot-${key}`);
+            if (dot) dot.classList.add('hidden');
+            const hContainer = document.getElementById(`houses-container-${key}`);
+            if (hContainer) hContainer.innerHTML = '';
+          }
+        });
+
+        renderPlayerTokens();
+        checkGameOver();
+      }
+    }
+
+    // 判斷遊戲是否結束
+    function checkGameOver() {
+      const activePlayers = players.filter(p => !p.isBankrupt);
+      if (activePlayers.length === 1) {
+        const winner = activePlayers[0];
+        log(`[終局之戰] 🏆 恭喜！${winner.name} 擊敗群雄，成為本次的大富翁霸主！`);
+        playSound('win');
+        
+        // 全面鎖定操作
+        turnPhase = 'gameover';
+        document.getElementById('game-status-pill').innerText = "遊戲結束";
+        document.getElementById('game-status-pill').className = "text-xs font-semibold bg-red-600 text-white px-3 py-1 rounded-full shadow-sm blink";
+        updateController();
+      }
+    }
+
+    // 結束本回合，換下一位玩家
+    function endTurn() {
+      if (turnPhase !== 'end') return;
+
+      // 檢查是否還有下一個未破產玩家
+      let loopLimit = 0;
+      do {
+        currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
+        loopLimit++;
+        if (loopLimit > players.length) break; // 防無窮迴圈
+      } while (players[currentPlayerIndex].isBankrupt);
+
+      // 重設連續擲骰子
+      const r1 = diceRolls[0];
+      const r2 = diceRolls[1];
+      // 如果上一回合不是雙數，或是上一回合連續雙數被強制重設，下個玩家開始時都將 consecutiveDoubles 清零
+      consecutiveDoubles = 0;
+
+      turnPhase = 'roll';
+      updateController();
+      updatePlayersPanel();
+      
+      // 自動定位選中地產
+      showTileDetails(players[currentPlayerIndex].position);
+      log(`[回合變更] 輪到 ${players[currentPlayerIndex].name} 的回合了。`);
+    }
+
+    // --- 界面狀態控制項同步 ---
+
+    // 日誌發送器
+    function log(text) {
+      const logBox = document.getElementById('game-log');
+      const timeStr = new Date().toLocaleTimeString('zh-TW', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      logBox.innerHTML += `<div class="mt-1 text-slate-300"><span class="text-slate-500 font-normal">[${timeStr}]</span> ${text}</div>`;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    // 同步玩家列表卡片
+    function updatePlayersPanel() {
+      const container = document.getElementById('players-list-panel');
+      container.innerHTML = '';
+
+      players.forEach(p => {
+        let statusTag = '';
+        if (p.isBankrupt) {
+          statusTag = `<span class="bg-slate-200 text-slate-500 text-[10px] font-bold px-2 py-0.5 rounded ml-2">破產</span>`;
+        } else if (p.inJail) {
+          statusTag = `<span class="bg-red-100 text-red-600 text-[10px] font-bold px-2 py-0.5 rounded ml-2 blink">在監獄</span>`;
+        }
+
+        const isCurrent = (!p.isBankrupt && p.id === players[currentPlayerIndex].id);
+        const cardStyle = isCurrent 
+          ? `border-2 ${p.colorInfo.border} bg-slate-50 shadow-md` 
+          : 'border border-slate-200 bg-white';
+
+        // 計算土地數
+        let propertyCount = 0;
+        Object.keys(propertiesState).forEach(key => {
+          if (propertiesState[key].owner === p.id) propertyCount++;
+        });
+
+        container.innerHTML += `
+          <div class="rounded-xl p-3.5 transition-all flex items-center justify-between ${cardStyle}">
+            <div class="flex items-center space-x-3">
+              <div class="w-8 h-8 rounded-full ${p.colorInfo.bg} text-white flex items-center justify-center font-black shadow-sm">
+                ${p.name[0]}
+              </div>
+              <div>
+                <div class="flex items-center">
+                  <span class="font-bold text-slate-800 text-sm">${p.name}</span>
+                  ${statusTag}
+                </div>
+                <div class="text-[11px] text-slate-400 font-medium mt-0.5">地產：${propertyCount} 處</div>
+              </div>
+            </div>
+            <div class="text-right">
+              <span class="text-base font-extrabold text-slate-900 block">$${p.money.toLocaleString()}</span>
+              ${isCurrent ? `<span class="text-[9px] ${p.colorInfo.text} font-bold uppercase tracking-wider">ON TURN</span>` : ''}
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    // 顯示指定地圖格子的詳細資訊 (右側細節卡片)
+    function showTileDetails(tileId) {
+      const tile = mapTiles[tileId];
+      const state = propertiesState[tileId];
+
+      const colorBar = document.getElementById('tile-color-bar');
+      const nameEl = document.getElementById('tile-name');
+      const descEl = document.getElementById('tile-desc');
+      const ownerEl = document.getElementById('tile-owner-info');
+
+      // 設定主題色
+      colorBar.className = "w-6 h-20 rounded-lg";
+      if (tile.type === 'property') {
+        colorBar.classList.add(tile.color);
+      } else {
+        colorBar.classList.add('bg-slate-300');
+      }
+
+      nameEl.innerText = tile.name;
+
+      // 產生描述與過路費列表
+      if (tile.type === 'property') {
+        descEl.innerHTML = `
+          <div class="text-xs space-y-1 mt-1 text-slate-500">
+            <div>土地購入價：<span class="font-bold text-slate-700">$${tile.price}</span></div>
+            <div>房屋增建費：<span class="font-bold text-slate-700">$${tile.housePrice}/間</span></div>
+            <div class="border-t pt-1 mt-1 grid grid-cols-2 gap-x-2">
+              <div>空地過路費：<span class="font-semibold text-slate-600">$${tile.rent[0]}</span></div>
+              <div>1間房屋：<span class="font-semibold text-slate-600">$${tile.rent[1]}</span></div>
+              <div>2間房屋：<span class="font-semibold text-slate-600">$${tile.rent[2]}</span></div>
+              <div>3間房屋：<span class="font-semibold text-slate-600">$${tile.rent[3]}</span></div>
+              <div>4間房屋：<span class="font-semibold text-slate-600">$${tile.rent[4]}</span></div>
+              <div class="text-rose-600 font-bold">頂級旅館：$${tile.rent[5]}</div>
+            </div>
+          </div>
+        `;
+
+        if (state.owner !== null) {
+          const owner = players[state.owner];
+          let housesText = state.houses === 5 ? "【豪華大旅館】" : `擁有 ${state.houses} 間房`;
+          ownerEl.innerHTML = `<span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full ${owner.colorInfo.bg}"></span> 所有人：${owner.name} (${housesText})</span>`;
+        } else {
+          ownerEl.innerHTML = `<span>無人購買 (可投資)</span>`;
+        }
+      } else if (tile.type === 'railroad') {
+        descEl.innerHTML = `
+          <div class="text-xs space-y-1 text-slate-500">
+            <div>鐵路購入價：<span class="font-bold text-slate-700">$${tile.price}</span></div>
+            <div class="border-t pt-1 mt-1">
+              過路費級距 (依擁有同類鐵路數)：<br>
+              1 處: $250 | 2 處: $500 | 3 處: $1000 | 4 處: $2000
+            </div>
+          </div>
+        `;
+        if (state.owner !== null) {
+          const owner = players[state.owner];
+          ownerEl.innerHTML = `<span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full ${owner.colorInfo.bg}"></span> 所有人：${owner.name}</span>`;
+        } else {
+          ownerEl.innerHTML = `<span>無人購買 (可投資)</span>`;
+        }
+      } else if (tile.type === 'utility') {
+        descEl.innerHTML = `
+          <div class="text-xs space-y-1 text-slate-500">
+            <div>公共事業購入價：<span class="font-bold text-slate-700">$${tile.price}</span></div>
+            <div class="border-t pt-1 mt-1">
+              過路費估算：<br>
+              僅擁有一處時：$500<br>
+              擁有兩處(自來水+電力)時：$1500
+            </div>
+          </div>
+        `;
+        if (state.owner !== null) {
+          const owner = players[state.owner];
+          ownerEl.innerHTML = `<span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full ${owner.colorInfo.bg}"></span> 所有人：${owner.name}</span>`;
+        } else {
+          ownerEl.innerHTML = `<span>無人購買 (可投資)</span>`;
+        }
+      } else if (tile.type === 'tax') {
+        descEl.innerText = `停留在本格時，需要繳納指定稅金 $${tile.price} 給國庫。`;
+        ownerEl.innerHTML = `<span>強制性國庫事件</span>`;
+      } else if (tile.type === 'chance') {
+        descEl.innerText = `抽取命運或機會卡，可能會獲得意外的財富或負擔。`;
+        ownerEl.innerHTML = `<span>隨機運氣事件</span>`;
+      } else if (tile.type === 'go') {
+        descEl.innerText = `每次擲骰經過此處時，可向銀行領取週薪補給金 $2000。`;
+        ownerEl.innerHTML = `<span>安全補給區</span>`;
+      } else if (tile.type === 'jail') {
+        descEl.innerText = `純路過僅為拜訪。若因特殊事件被關進來，則須支付 $500 或擲出雙數方可出獄。`;
+        ownerEl.innerHTML = `<span>治安監管區</span>`;
+      } else {
+        descEl.innerText = `這是一個無事發生的安全區域，請玩家放心休息。`;
+        ownerEl.innerHTML = `<span>無主動事件</span>`;
+      }
+    }
+
+    // 控制台按鈕狀態管理
+    function updateController() {
+      const p = players[currentPlayerIndex];
+      const btnRoll = document.getElementById('btn-roll');
+      const btnBuy = document.getElementById('btn-buy');
+      const btnUpgrade = document.getElementById('btn-upgrade');
+      const btnEndTurn = document.getElementById('btn-end-turn');
+      const statusPill = document.getElementById('game-status-pill');
+      const curDisplay = document.getElementById('current-player-display');
+
+      // 更新目前玩家顯示
+      if (p) {
+        curDisplay.innerHTML = `<span class="w-4 h-4 rounded-full ${p.colorInfo.bg} inline-block shadow-sm"></span> ${p.name}`;
+      }
+
+      // 重設按鈕顯示
+      btnRoll.classList.add('hidden');
+      btnBuy.classList.add('hidden');
+      btnUpgrade.classList.add('hidden');
+      btnEndTurn.classList.add('hidden');
+
+      if (turnPhase === 'roll') {
+        btnRoll.classList.remove('hidden');
+        statusPill.innerText = "等待擲骰";
+        statusPill.className = "text-xs font-semibold bg-indigo-100 text-indigo-800 px-3 py-1 rounded-full shadow-sm";
+      } else if (turnPhase === 'action') {
+        statusPill.innerText = "決策階段";
+        statusPill.className = "text-xs font-semibold bg-amber-100 text-amber-800 px-3 py-1 rounded-full shadow-sm";
+        
+        const tile = mapTiles[p.position];
+        const state = propertiesState[tile.id];
+
+        if (state && state.owner === null) {
+          // 可購買
+          document.getElementById('buy-price-val').innerText = tile.price;
+          btnBuy.classList.remove('hidden');
+        } else if (state && state.owner === p.id && tile.type === 'property' && state.houses < 5) {
+          // 可升級
+          document.getElementById('upgrade-price-val').innerText = tile.housePrice;
+          btnUpgrade.classList.remove('hidden');
+        }
+        
+        // 任何動作階段同時都可以選擇跳過（直接結束回合）
+        btnEndTurn.classList.remove('hidden');
+      } else if (turnPhase === 'end') {
+        btnEndTurn.classList.remove('hidden');
+        statusPill.innerText = "回合結束";
+        statusPill.className = "text-xs font-semibold bg-slate-100 text-slate-800 px-3 py-1 rounded-full shadow-sm";
+      } else if (turnPhase === 'gameover') {
+        // 遊戲結束不顯示任何操作按鈕
+        statusPill.innerText = "大局已定";
+        statusPill.className = "text-xs font-semibold bg-rose-600 text-white px-3 py-1 rounded-full shadow-sm blink";
+      }
+    }
+
+    // --- 事件綁定 ---
+    window.addEventListener('DOMContentLoaded', () => {
+      // 預設生成 2 位玩家的設定欄位
+      selectPlayerCount(2);
+
+      // 設定畫面按鈕
+      document.getElementById('btn-start-game').addEventListener('click', startGame);
+
+      // 遊戲內按鈕
+      document.getElementById('btn-roll').addEventListener('click', rollDice);
+      document.getElementById('btn-buy').addEventListener('click', buyProperty);
+      document.getElementById('btn-upgrade').addEventListener('click', upgradeProperty);
+      document.getElementById('btn-end-turn').addEventListener('click', endTurn);
+
+      // 頂部功能鈕
+      document.getElementById('btn-restart').addEventListener('click', () => {
+        document.getElementById('setup-screen').classList.remove('hidden');
+      });
+
+      // 規則 Modal 控制
+      const rModal = document.getElementById('rules-modal');
+      document.getElementById('btn-rules').addEventListener('click', () => {
+        rModal.classList.remove('hidden');
+      });
+      document.getElementById('btn-close-rules').addEventListener('click', () => {
+        rModal.classList.add('hidden');
+      });
+    });
+  </script>
+</body>
+</html>
